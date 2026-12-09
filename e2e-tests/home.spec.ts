@@ -44,6 +44,81 @@ test.describe('Open roles listing', () => {
         });
     }
 
+    test('filters roles by department and location', async ({ page }) => {
+        await page.goto('/');
+
+        await test.step('filter by department', async () => {
+            await page.getByTestId('department-filter').selectOption('Technology');
+            await expect(
+                page.locator('[data-testid="role-card"]:not([hidden])'),
+            ).toHaveCount(2);
+            await expect(
+                page.locator('[data-testid="role-card"]:not([hidden])')
+                    .getByTestId('role-department')
+                    .filter({ hasText: 'Technology' }),
+            ).toHaveCount(2);
+        });
+
+        await test.step('combine department and location using OR semantics', async () => {
+            await page.getByTestId('location-filter').selectOption(
+                'Woodinville, WA, USA',
+            );
+            await expect(
+                page.locator('[data-testid="role-card"]:not([hidden])'),
+            ).toHaveCount(5);
+        });
+
+        await test.step('reset filters to restore every role', async () => {
+            await page.getByTestId('filter-reset').click();
+            await expect(page.getByTestId('department-filter')).toHaveValue('');
+            await expect(page.getByTestId('location-filter')).toHaveValue('');
+            await expect(
+                page.locator('[data-testid="role-card"]:not([hidden])'),
+            ).toHaveCount(expectedRoleCount);
+        });
+    });
+
+    test('filters roles by location independently', async ({ page }) => {
+        await page.goto('/');
+        await page.getByTestId('location-filter').selectOption('Vancouver, Canada');
+
+        await expect(
+            page.locator('[data-testid="role-card"]:not([hidden])'),
+        ).toHaveCount(2);
+    });
+
+    test('shows an empty state when no roles match', async ({ page }) => {
+        await page.goto('/');
+
+        await page.evaluate(() => {
+            const departmentFilter =
+                document.querySelector<HTMLSelectElement>(
+                    '[data-testid="department-filter"]',
+                );
+            const locationFilter =
+                document.querySelector<HTMLSelectElement>(
+                    '[data-testid="location-filter"]',
+                );
+
+            if (departmentFilter) {
+                departmentFilter.add(new Option('Unknown department', 'Unknown department'));
+                departmentFilter.value = 'Unknown department';
+                departmentFilter.dispatchEvent(new Event('change'));
+            }
+            if (locationFilter) {
+                locationFilter.add(new Option('Unknown location', 'Unknown location'));
+                locationFilter.value = 'Unknown location';
+                locationFilter.dispatchEvent(new Event('change'));
+            }
+        });
+
+        await expect(page.getByTestId('empty-state')).toBeVisible();
+        await expect(page.getByTestId('empty-state-text')).toHaveText(
+            'No roles match the selected department and location.',
+        );
+        await expect(page.getByTestId('roles-grid')).toBeHidden();
+    });
+
     test('has no automatically detectable accessibility violations', async ({ page }) => {
         await page.goto('/');
         const results = await new AxeBuilder({ page })
